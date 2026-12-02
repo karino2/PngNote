@@ -2,47 +2,34 @@ package io.github.karino2.pngnote
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.IconToggleButton
-import androidx.compose.material.LocalContentAlpha
-import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.TopAppBar
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
-import androidx.lifecycle.lifecycleScope
 import io.github.karino2.fastfile.FastFile
 import io.github.karino2.pngnote.book.Book
 import io.github.karino2.pngnote.book.BookIO
@@ -50,14 +37,8 @@ import io.github.karino2.pngnote.book.PageInfo
 import io.github.karino2.pngnote.ui.BitmapBackend
 import io.github.karino2.pngnote.ui.PngPageView
 import io.github.karino2.pngnote.ui.theme.PngNoteTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Date
 import kotlin.concurrent.withLock
-import kotlin.time.Duration.Companion.milliseconds
 
 
 class BookActivity : ComponentActivity() {
@@ -88,152 +69,23 @@ class BookActivity : ComponentActivity() {
         }
     }
 
-    private val backend = BitmapBackend().apply {
-        updateBmpListener = { onBitmapUpdate() }
-        undoStateListener = { undo, redo -> onUndoStateChanged(undo, redo) }
-    }
-
-    private fun showMessage(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-
-
-    private val initCount = mutableStateOf(0)
+    private val backend = BitmapBackend()
 
     private val pageInfoState = mutableStateOf(PageInfo(initialPageIdx, false))
 
     private val pageNum = mutableStateOf(0)
-    private val restartCount = mutableStateOf(0)
-    private val closeCount = mutableStateOf(0)
-    private val tryRawDrawing = mutableStateOf(0)
-    private val canRedo = mutableStateOf(false)
-    private val undoCount = mutableStateOf(0)
-    private val redoCount = mutableStateOf(0)
-    private val refreshCount = mutableStateOf(0)
-
-    private var lastWritten = -1L
-    private var emptyBmp: Bitmap? = null
-
-
-    private var isDirty = false
-
-    private var lastUpdatedPageInfo = pageInfoState.value.copy()
 
     private fun updatePageInfo(newpinfo: PageInfo) {
         if(pageInfoState.value == newpinfo)
             return
 
-        ensureSave()
         pageInfoState.value = newpinfo
-        isDirty = false
         val bmp = bookIO.loadBitmapOrNull(book, newpinfo) ?: return backend.clear()
         backend.setupNewBitmap(bmp)
     }
 
-    private fun onBitmapUpdate() {
-        ensureSave()
-
-        isDirty = true
-        lastWritten = getCurrentMills()
-
-        bitmapLock.withLock {
-            lastUpdatedPageInfo = pageInfoState.value.copy()
-        }
-        lazySave()
-    }
-
-
-    private var canUndo = false
-    private fun onUndoStateChanged(canUndo1: Boolean, canRedo1: Boolean) {
-        val needRefresh = (canRedo.value != canRedo1)
-
-        canUndo = canUndo1
-        canRedo.value = canRedo1
-
-        if(needRefresh) {
-            refreshCount.value = refreshCount.value + 1
-        }
-    }
-
-    private fun getCurrentMills() = (Date()).time
-
-    private suspend fun savePageData(pageInfo: PageInfo, pageBmp: Bitmap?) {
-        bookIO.saveBitmap(book, pageInfo.idx, pageInfo.shift, pageBmp!!)
-        withContext(Dispatchers.Main) {
-            _book = book.assignNonEmpty(pageInfo.idx)
-        }
-    }
-
-    // same as savePage, but blocking in Main thread.
-    private fun saveBackendToPageInMain(pageInfo: PageInfo) {
-        savePageInMain(pageInfo.idx, pageInfo.shift, backend.bitmap!!)
-    }
-
-    private fun savePageInMain(pageIdx: Int, shift: Boolean, pageBmp: Bitmap) {
-        bitmapLock.withLock {
-            bookIO.saveBitmap(book, pageIdx, shift, pageBmp)
-        }
-        _book = book.assignNonEmpty(pageIdx)
-    }
-
-    private val SAVE_INTERVAL_MILL = 5000L
-    private fun lazySave() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            delay(SAVE_INTERVAL_MILL.milliseconds)
-            if (isDirty && (getCurrentMills()- lastWritten) >= SAVE_INTERVAL_MILL) {
-                val (pinfoSnapshot, bmpSnapshot) = withContext(Dispatchers.Main) {
-                    // main threadで同じタイミングで保存した人がいるか、pageIdxやshiftが新しくなっていたら最後のupdateは無視
-                    if (!isDirty || lastUpdatedPageInfo != pageInfoState.value)
-                        return@withContext Pair(PageInfo(-1, false), null)
-
-                    isDirty = false
-                    bitmapLock.withLock {
-                        val bmp = backend.bitmap!!
-                        Pair(lastUpdatedPageInfo, bmp.copy(bmp.config, false))
-                    }
-                }
-                if (pinfoSnapshot.idx != -1)
-                    savePageData(pinfoSnapshot, bmpSnapshot)
-            }
-        }
-    }
-
-
-    private fun ensureSave() {
-        if (isDirty) {
-            isDirty = false
-            saveBackendToPageInMain(pageInfoState.value)
-        }
-    }
-
-    private val handler = Handler()
-
-    override fun onResume() {
-        super.onResume()
-        tryRawDrawing.value += 1
-    }
-
-    override fun onRestart() {
-        super.onRestart()
-
-        restartCount.value = restartCount.value + 1
-    }
-
-    // onRestart, onWindowFocusChanged, layout race condition is very complex.
-    // always try enable.
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) restartCount.value = restartCount.value + 1
-    }
-
-    override fun onStop() {
-        closeCount.value += 1
-        ensureSave()
-        super.onStop()
-    }
-
 
     private fun share() {
-        closeCount.value += 1
-        ensureSave()
         val bitmap = backend.bitmap ?: return
         val path = File.createTempFile("share", ".png", cacheDir)
         path.outputStream().use {
@@ -258,47 +110,22 @@ class BookActivity : ComponentActivity() {
         intent.type = "image/png"
         startActivity(intent)
     }
-    private fun addNewPageAndGo() {
-        ensureSave()
-        if (emptyBmp == null) {
-            backend.bitmap?.let { pbmp ->
-                emptyBmp = Bitmap.createBitmap(pbmp.width, pbmp.height, Bitmap.Config.ARGB_8888).apply {
-                    eraseColor(Color.WHITE)
-                }
-
-            }
-        }
-
-        _book = book.addPage()
-
-        val newPageIdx = pageNum.value -1
-        emptyBmp?.let {ebmp ->
-            // create empty page as last page, in this case, shift is always false regardless of UI state.
-            savePageInMain(newPageIdx, false, ebmp)
-        }
-
-        updatePageInfo(pageInfoState.value.copy(idx = newPageIdx))
-    }
 
     private fun gotoFirstPage() {
-        ensureSave()
         updatePageInfo(PageInfo(0, false))
     }
 
     private fun gotoLastPage() {
-        ensureSave()
         updatePageInfo(PageInfo(pageNum.value-1, false))
     }
 
     private fun gotoPrevPage() {
-        ensureSave()
         if (pageInfoState.value.idx >= 1) {
             updatePageInfo(pageInfoState.value.copy(idx = pageInfoState.value.idx-1))
         }
     }
 
     private fun gotoNextPage() {
-        ensureSave()
         val newPageIdx = pageInfoState.value.idx+1
         val shiftHalf =  if (newPageIdx+1 == pageNum.value) { false } else { pageInfoState.value.shift }
         updatePageInfo(pageInfoState.value.copy(idx = newPageIdx, shift=shiftHalf))
@@ -334,58 +161,16 @@ class BookActivity : ComponentActivity() {
                 // A surface container using the 'background' color from the theme
                 Surface(color = MaterialTheme.colors.background) {
                     Column {
-                        var isEraser by remember { mutableStateOf(false) }
-
                         TopAppBar(title={
-                            Row(modifier=Modifier.weight(4f), verticalAlignment = Alignment.CenterVertically) {
-                                IconToggleButton(checked = !isEraser, onCheckedChange = {
-                                    isEraser = false
-                                } ) {
-                                    val icon = if (isEraser) Icons.Outlined.Edit else Icons.Filled.Edit
-                                    val alpha = if (isEraser) LocalContentAlpha.current*0.7f else LocalContentAlpha.current
-                                    Icon(
-                                        icon,
-                                        contentDescription = "Pen",
-                                        tint = LocalContentColor.current.copy(alpha = alpha)
-                                    )
-                                }
-
-                                Spacer(modifier=Modifier.width(10.dp))
-                                IconToggleButton(
-                                    modifier=Modifier.size(26.dp),
-                                    checked = isEraser, onCheckedChange = {
-                                    isEraser = true
-                                } ) {
-                                    Image(painter = painterResource(if(isEraser) R.mipmap.eraser_button_selected else R.mipmap.eraser_button),
-                                        contentDescription = "Eraser")
-                                }
-                                Spacer(modifier=Modifier.width(20.dp))
-
-                                IconButton(onClick={
-                                    if(canUndo) {
-                                        undoCount.value += 1
-                                    } else {
-                                        showMessage("Not yet undo-able.")
-                                    }
-                                   }, enabled=true) {
-                                    Icon(painter = painterResource(id = R.drawable.outline_undo), contentDescription = "Undo")
-                                }
-                                IconButton(onClick={ redoCount.value += 1 },
-                                    enabled = canRedo.value
-                                ) {
-                                    Icon(painter = painterResource(id = R.drawable.outline_redo), contentDescription = "Redo")
-                                }
-                            }
-                            Row(modifier=Modifier.weight(6f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                            Row(modifier=Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                                 IconToggleButton(checked = pageInfoState.value.shift, onCheckedChange= {
-                                    ensureSave()
                                     updatePageInfo(pageInfoState.value.copy(shift=it))
                                 }) {
                                     val iconId = if (pageInfoState.value.shift) R.drawable.baseline_shift_half else R.drawable.outline_shift_half
                                     Icon(
                                         painter = painterResource(id = iconId),
                                         contentDescription = "Shift Half",
-                                        tint = androidx.compose.ui.graphics.Color.Unspecified
+                                        tint = Color.Unspecified
                                     )
                                 }
                                 IconButton(onClick= { gotoGridPage() }) {
@@ -416,9 +201,6 @@ class BookActivity : ComponentActivity() {
                                     Icon(painter = painterResource(id = R.drawable.outline_last_page), contentDescription = "Last Page")
                                 }
 
-                                IconButton(onClick={ addNewPageAndGo() }, enabled = true) {
-                                    Icon(imageVector = Icons.Default.Add, contentDescription = "Add Page")
-                                }
                                 IconButton(onClick={ share() }, enabled = true) {
                                     Icon(imageVector = Icons.Default.Share, contentDescription = "Share")
                                 }
@@ -427,14 +209,12 @@ class BookActivity : ComponentActivity() {
                         navigationIcon = {
                             IconButton(onClick = {
                                 finishListener()
-                                ensureSave()
                                 finish()
                             }) {
                                 Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
                             }
                         })
                         BoxWithConstraints {
-                            val initState = initCount.value
                             AndroidView(modifier = Modifier.size(maxWidth, maxHeight),
                                 factory = {context->
                                     val initBmp = bookIO.loadBitmapOrNull(book, pageInfoState.value)
@@ -442,19 +222,10 @@ class BookActivity : ComponentActivity() {
                                     initBmp?.let { backend.setupNewBitmap(it) }
                                     PngPageView(context, backend,initBmp, bgBmp, initialPageIdx).apply {
                                         clipToOutline = true
-                                        firstInit()
                                     }
                                 },
                                 update = {
-                                    it.ensureInit(initState)
-                                    it.penOrEraser(!isEraser)
                                     it.onPageIdx(pageInfoState.value)
-                                    it.onRestart(restartCount.value)
-                                    it.onEnsureClose(closeCount.value)
-                                    it.onTryRawDrawing(tryRawDrawing.value)
-                                    it.undo(undoCount.value)
-                                    it.redo(redoCount.value)
-                                    it.refreshUI(refreshCount.value)
                                 }
                             )
                         }
@@ -463,12 +234,6 @@ class BookActivity : ComponentActivity() {
                 }
             }
         }
-
-        // need to delay until onMeasure done. It might not be enough, but work for most of the time.
-        handler.post {
-            initCount.value = 1
-        }
-
     }
 
     private fun handlePageIdxArg(intent: Intent) {
