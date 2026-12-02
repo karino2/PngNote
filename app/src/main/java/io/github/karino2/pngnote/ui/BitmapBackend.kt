@@ -3,11 +3,11 @@ package io.github.karino2.pngnote.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.*
-import io.github.karino2.pngnote.BookActivity
-import java.util.concurrent.Executors
-import kotlin.concurrent.withLock
+import android.graphics.Paint
+import android.graphics.Rect
 import androidx.core.graphics.createBitmap
+import io.github.karino2.pngnote.BookActivity
+import kotlin.concurrent.withLock
 
 /*
    BitmapBackendは背後で持つBitmapとそのCanvasを扱う。
@@ -18,103 +18,6 @@ class BitmapBackend {
     var bmpCanvas: Canvas? = null
         private set
 
-    private val undoList = UndoList()
-
-    var updateBmpListener: () -> Unit = {}
-    var undoStateListener: (undo: Boolean, redo: Boolean) -> Unit = { _, _ -> }
-
-    fun notifyBitmapUpdate() {
-        bitmap?.let { updateBmpListener() }
-    }
-
-    fun notifyUndoStateChanged() {
-        undoStateListener(canUndo, canRedo)
-    }
-
-    val canUndo: Boolean
-        get() = undoList.canUndo
-
-    val canRedo: Boolean
-        get() = undoList.canRedo
-
-    fun clearUndo() {
-        undoList.clear()
-    }
-
-    fun pushUndoCommand(x: Int, y: Int, undoBmp: Bitmap, redoBmp: Bitmap) {
-        undoList.pushUndoCommand(x, y, undoBmp, redoBmp)
-    }
-
-    fun undo() {
-        bmpCanvas?.let { canvas ->
-            BookActivity.bitmapLock.withLock {
-                undoList.undo(canvas)
-            }
-        }
-        notifyUndoRedo()
-    }
-
-    fun redo() {
-        bmpCanvas?.let { canvas ->
-            BookActivity.bitmapLock.withLock {
-                undoList.redo(canvas)
-            }
-        }
-        notifyUndoRedo()
-    }
-
-    private val tempRegion = RectF()
-    private val tempRect = Rect()
-    private fun pathBound(path: Path, width: Int, height: Int): Rect {
-        path.computeBounds(tempRegion, false)
-        tempRegion.roundOut(tempRect)
-        widen(tempRect, 5, width, height)
-        return tempRect
-    }
-
-    private fun widen(tmpInval: Rect, margin: Int, width: Int, height: Int) {
-        val newLeft = (tmpInval.left - margin).coerceAtLeast(0)
-        val newTop = (tmpInval.top - margin).coerceAtLeast(0)
-        val newRight = (tmpInval.right + margin).coerceAtMost(width)
-        val newBottom = (tmpInval.bottom + margin).coerceAtMost(height)
-        tmpInval.set(newLeft, newTop, newRight, newBottom)
-    }
-
-    fun drawOrErasePathToBitmap(path: Path, paint: Paint, width: Int, height: Int) {
-        val (targetBmp, canvas) = ensureBitmap(width, height)
-        // undo-redo push and draw.
-        val region = pathBound(path, width, height)
-
-        if (region.height() <= 0 || region.width() <= 0)
-            return
-
-        val (undo, redo) = BookActivity.bitmapLock.withLock {
-            val undo = Bitmap.createBitmap(
-                targetBmp,
-                region.left,
-                region.top,
-                region.width(),
-                region.height()
-            )
-            canvas.drawPath(path, paint)
-            val redo = Bitmap.createBitmap(
-                targetBmp,
-                region.left,
-                region.top,
-                region.width(),
-                region.height()
-            )
-            Pair(undo, redo)
-        }
-        pushUndoCommand(region.left, region.top, undo, redo)
-
-        notifyUndoRedo()
-    }
-
-    private fun notifyUndoRedo() {
-        notifyBitmapUpdate()
-        notifyUndoStateChanged()
-    }
 
     fun ensureBitmap(width: Int, height: Int): Pair<Bitmap, Canvas> {
         if (bitmap == null) {
@@ -165,14 +68,12 @@ class BitmapBackend {
     }
 
     fun setupNewBitmap(newBmp: Bitmap) {
-        clearUndo()
         ensureBitmap(newBmp.width, newBmp.height).let { (_, canvas) ->
             canvas.drawBitmap(newBmp, 0f, 0f, bmpPaint)
         }
     }
 
     fun clear() {
-        clearUndo()
         bitmap?.eraseColor(Color.WHITE)
     }
 }
