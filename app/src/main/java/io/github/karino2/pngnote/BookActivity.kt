@@ -48,7 +48,7 @@ import io.github.karino2.pngnote.book.Book
 import io.github.karino2.pngnote.book.BookIO
 import io.github.karino2.pngnote.book.PageInfo
 import io.github.karino2.pngnote.ui.BitmapBackend
-import io.github.karino2.pngnote.ui.CanvasBoox
+import io.github.karino2.pngnote.ui.PngPageView
 import io.github.karino2.pngnote.ui.theme.PngNoteTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -440,7 +440,7 @@ class BookActivity : ComponentActivity() {
                                     val initBmp = bookIO.loadBitmapOrNull(book, pageInfoState.value)
                                     val bgBmp = bookIO.loadBgOrNull(book)
                                     initBmp?.let { backend.setupNewBitmap(it) }
-                                    CanvasBoox(context, backend,initBmp, bgBmp, initialPageIdx).apply {
+                                    PngPageView(context, backend,initBmp, bgBmp, initialPageIdx).apply {
                                         clipToOutline = true
                                         firstInit()
                                     }

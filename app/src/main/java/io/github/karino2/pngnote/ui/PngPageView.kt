@@ -8,7 +8,7 @@ import android.view.View
 import io.github.karino2.pngnote.book.PageInfo
 
 
-class CanvasBoox(context: Context, val backend: BitmapBackend, var initialBmp: Bitmap? = null, private val background: Bitmap?, initialPageIdx:Int  = 0) : View(context) {
+class PngPageView(context: Context, val backend: BitmapBackend, var initialBmp: Bitmap? = null, private val background: Bitmap?, initialPageIdx:Int  = 0) : View(context) {
     private val pencilWidth = 3f
     private val eraserWidth = 30f
 
