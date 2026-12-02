@@ -9,33 +9,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.karino2.fastfile.FastFile
 import io.github.karino2.pngnote.book.BookIO
 import io.github.karino2.pngnote.book.BookList
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import io.github.karino2.pngnote.ui.Page
 import io.github.karino2.pngnote.ui.PageGrid
 import io.github.karino2.pngnote.ui.theme.PngNoteTheme
-import io.github.karino2.pngnote.ui.theme.booxTextButtonColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,20 +124,13 @@ class BookListActivity : ComponentActivity() {
         setContent {
             PngNoteTheme {
                 Column {
-                    val showDialog = rememberSaveable { mutableStateOf(false) }
                     TopAppBar(title={Text("Book List")}, actions = {
-                        IconButton(onClick={ showDialog.value = true }) {
-                            Icon(Icons.Filled.Add, "New Book")
-                        }
                         IconButton(onClick={ getRootDirUrl.launch(null) }) {
                             Icon(Icons.Filled.Settings, "Settings")
                         }
                     }, navigationIcon = {
                         Image(painterResource(id = R.mipmap.ic_launcher), null)
                     })
-                    if (showDialog.value) {
-                        NewBookPopup(onNewBook = { addNewBook(it) }, onDismiss= { showDialog.value = false })
-                    }
                     PageGrid(pageList.value, bookSizeDP, onOpenPage = { pageIdx ->
 
                         Intent(this@BookListActivity, BookActivity::class.java).also {
@@ -172,64 +151,6 @@ class BookListActivity : ComponentActivity() {
         }
         getRootDirUrl.launch(null)
     }
-
-    private fun addNewBook(newBookName: String) {
-        val rootDir = _url?.let { FastFile.fromTreeUri(this, it) } ?: throw Exception("Can't open dir")
-        try {
-            rootDir.createDirectory(newBookName)
-            openRootDir(_url!!)
-        } catch(_: Exception) {
-            showMessage("Can't create book directory ($newBookName).")
-        }
-    }
-
 }
 
-
-@Composable
-fun NewBookPopup(onNewBook : (bookName: String)->Unit, onDismiss: ()->Unit) {
-    val defaultText = remember {
-        SimpleDateFormat("yyyy-MM-dd-HHmm-ss", Locale.US).format(Date())
-    }
-    var textState by remember { mutableStateOf(defaultText) }
-    val requester = FocusRequester()
-    val buttonColors = booxTextButtonColors()
-    AlertDialog(
-        modifier=Modifier.border(width=1.dp, MaterialTheme.colors.onPrimary),
-        onDismissRequest = onDismiss,
-        text = {
-            Column {
-                TextField(value = textState, onValueChange={textState = it},
-                    modifier= Modifier
-                        .border(width = 1.dp, MaterialTheme.colors.onPrimary)
-                        .fillMaxWidth()
-                        .focusRequester(requester),
-                    placeholder = { Text("New book name")})
-                DisposableEffect(Unit) {
-                    requester.requestFocus()
-                    onDispose {}
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(modifier=Modifier.border(width=1.dp, MaterialTheme.colors.onPrimary),
-                colors = buttonColors, onClick= {
-                onDismiss()
-                if(textState != "") {
-                    onNewBook(textState)
-                }
-            }) {
-                Text("OK")
-            }
-        },
-        dismissButton = {
-            TextButton(modifier=Modifier.border(width=1.dp, MaterialTheme.colors.onPrimary),
-                colors = buttonColors, onClick= onDismiss) {
-                Text("CANCEL")
-                Spacer(modifier = Modifier.width(5.dp))
-            }
-        }
-
-    )
-}
 
