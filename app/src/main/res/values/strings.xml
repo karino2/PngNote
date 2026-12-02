@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">PngNoteViewer</string>
+    <string name="app_name">PNViewer</string>
     <string name="title_activity_book_list">BookListActivity</string>
 </resources>
