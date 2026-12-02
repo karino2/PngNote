@@ -9,6 +9,6 @@ dependencyResolutionManagement {
         // Warning: this repository is going to shut down soon
     }
 }
-rootProject.name = "PngNote"
+rootProject.name = "PngNoteViewer"
 include ':app'
 include ':book'

@@ -8,12 +8,12 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "io.github.karino2.pngnote"
+        applicationId "io.github.karino2.pngnoteviewer"
         minSdk 26
         //noinspection EditedTargetSdkVersion
         targetSdk 34
-        versionCode 4
-        versionName "0.4"
+        versionCode 1
+        versionName "1"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
