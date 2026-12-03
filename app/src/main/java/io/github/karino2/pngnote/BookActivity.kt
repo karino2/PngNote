@@ -126,9 +126,10 @@ class BookActivity : ComponentActivity() {
     }
 
     private fun gotoNextPage() {
-        val newPageIdx = pageInfoState.value.idx+1
-        val shiftHalf =  if (newPageIdx+1 == pageNum.value) { false } else { pageInfoState.value.shift }
-        updatePageInfo(pageInfoState.value.copy(idx = newPageIdx, shift=shiftHalf))
+        val newPageIdx = pageInfoState.value.idx + 1
+        if (newPageIdx < pageNum.value) {
+            updatePageInfo(pageInfoState.value.copy(idx = newPageIdx))
+        }
     }
 
     private fun gotoGridPage() {
