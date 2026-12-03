@@ -222,6 +222,8 @@ class BookActivity : ComponentActivity() {
                                     initBmp?.let { backend.setupNewBitmap(it) }
                                     PngPageView(context, backend,initBmp, bgBmp, initialPageIdx).apply {
                                         clipToOutline = true
+                                        onNextPageListener = { gotoNextPage() }
+                                        onPrevPageListener = { gotoPrevPage() }
                                     }
                                 },
                                 update = {

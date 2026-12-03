@@ -3,6 +3,7 @@ package io.github.karino2.pngnote.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.*
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -14,10 +15,29 @@ class PngPageView(context: Context, val backend: BitmapBackend, var initialBmp: 
     private val bmpPaint = Paint(Paint.DITHER_FLAG)
     private val bmpPaintWithBG = Paint(Paint.DITHER_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY) }
 
+    var onNextPageListener: (() -> Unit)? = null
+    var onPrevPageListener: (() -> Unit)? = null
+
     private val displayMatrix = Matrix()
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
+
+    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            val viewW = width.toFloat()
+            if (viewW <= 0f) return false
+
+            if (e.x < viewW / 3f) {
+                onPrevPageListener?.invoke()
+                return true
+            } else if (e.x > viewW * 2f / 3f) {
+                onNextPageListener?.invoke()
+                return true
+            }
+            return false
+        }
+    })
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -37,6 +57,7 @@ class PngPageView(context: Context, val backend: BitmapBackend, var initialBmp: 
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(event)
         scaleDetector.onTouchEvent(event)
 
         val action = event.actionMasked
