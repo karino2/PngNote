@@ -25,6 +25,6 @@ sed -i '' "s/versionName \"[0-9]*\"/versionName \"$new_version_name\"/" "$GRADLE
 
 git add "$GRADLE_FILE"
 git commit -m "bump version to $new_version_name"
-git tag "v$new_version_name"
+git tag "pnviewer_$new_version_name"
 
 echo "Bumped version to $new_version_name"
