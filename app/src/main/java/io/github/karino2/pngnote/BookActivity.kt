@@ -39,6 +39,7 @@ import io.github.karino2.pngnote.ui.PngPageView
 import io.github.karino2.pngnote.ui.theme.PngNoteTheme
 import java.io.File
 import kotlin.concurrent.withLock
+import kotlin.math.min
 
 
 class BookActivity : ComponentActivity() {
@@ -127,7 +128,7 @@ class BookActivity : ComponentActivity() {
 
     private fun gotoNextPage() {
         val newPageIdx = pageInfoState.value.idx + 1
-        if (newPageIdx < pageNum.value) {
+        if (newPageIdx < pageNum.value && !(newPageIdx+1 == pageNum.value && pageInfoState.value.shift)) {
             updatePageInfo(pageInfoState.value.copy(idx = newPageIdx))
         }
     }
@@ -165,7 +166,14 @@ class BookActivity : ComponentActivity() {
                         TopAppBar(title={
                             Row(modifier=Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                                 IconToggleButton(checked = pageInfoState.value.shift, onCheckedChange= {
-                                    updatePageInfo(pageInfoState.value.copy(shift=it))
+                                    val newpinfo = if(it) {
+                                        pageInfoState.value.copy(shift=true)
+                                    } else {
+                                        // 解除時は（あれば）次のページへ
+                                        val newidx = min(pageInfoState.value.idx+1, pageNum.value-1)
+                                        pageInfoState.value.copy(shift=false, idx = newidx)
+                                    }
+                                    updatePageInfo(newpinfo)
                                 }) {
                                     val iconId = if (pageInfoState.value.shift) R.drawable.baseline_shift_half else R.drawable.outline_shift_half
                                     Icon(
@@ -194,7 +202,7 @@ class BookActivity : ComponentActivity() {
                                     Text("$pidx/$pnum")
                                 }
 
-                                val lastPage = pidx == pageNum.value
+                                val lastPage = pidx == pageNum.value || (pidx+1 == pageNum.value && pageInfoState.value.shift)
                                 IconButton(modifier=Modifier.size(24.dp), onClick={ gotoNextPage() }, enabled=!lastPage) {
                                     Icon(painter = painterResource(id = R.drawable.baseline_chevron_right), contentDescription = "Next Page")
                                 }
